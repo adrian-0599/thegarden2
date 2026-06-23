@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>今日限定菜单海报生成器</title>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@400;700&family=Playfair+Display:ital,wght@1,400&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-color: #F9F6F0; /* 温暖米白留白底色 */
+            --primary-color: #2C3E50; /* 沉静高级深蓝 */
+            --accent-color: #D35400; /* 暖阳橙 */
+            --text-main: #34495E;
+            --card-bg: #FFFFFF;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            font-family: 'Noto Serif SC', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, serif;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            line-height: 1.6;
+            overflow-x: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+        }
+
+        /* 移动端独立容器（模拟手机尺寸预览） */
+        .phone-container {
+            width: 100%;
+            max-width: 414px;
+            height: 100vh;
+            background: var(--bg-color);
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.05);
+            overflow-y: auto;
+        }
+
+        /* 统一页面切换样式 */
+        .page {
+            display: none;
+            flex: 1;
+            flex-direction: column;
+            padding: 30px 24px;
+            animation: fadeIn 0.5s ease forwards;
+        }
+
+        .page.active {
+            display: flex;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* --- 欢迎/上传页 --- */
+        .welcome-header {
+            text-align: center;
+            margin-top: 40px;
+            margin-bottom: 30px;
+        }
+        .welcome-header h1 {
+            font-size: 26px;
+            color: var(--primary-color);
+            letter-spacing: 2px;
+            margin-bottom: 8px;
+        }
+        .welcome-header p {
+            font-size: 13px;
+            color: #7F8C8D;
+            letter-spacing: 1px;
+        }
+        
+        .upload-area {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            border: 1px dashed #BDC3C7;
+            background: #fff;
+            border-radius: 12px;
+            padding: 40px 20px;
+            cursor: pointer;
+            transition: all 0.3s;
+            margin-bottom: 40px;
+        }
+        .upload-area:hover {
+            border-color: var(--accent-color);
+        }
+        .upload-icon {
+            font-size: 40px;
+            margin-bottom: 12px;
+            color: #BDC3C7;
+        }
+        .preview-thumbnail {
+            width: 100%;
+            height: 240px;
+            object-fit: cover;
+            border-radius: 8px;
+            display: none;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+        }
+
+        /* --- 答题页 --- */
+        .progress-bar {
+            width: 100%;
+            height: 3px;
+            background: #E0E0E0;
+            margin-bottom: 40px;
+            border-radius: 2px;
+            position: relative;
+        }
+        .progress-inner {
+            height: 100%;
+            width: 33.3%;
+            background: var(--accent-color);
+            transition: width 0.3s ease;
+            border-radius: 2px;
+        }
+        .quiz-container {
+            flex: 1;
+        }
+        .question-text {
+            font-size: 20px;
+            font-weight: 700;
+            color: var(--primary-color);
+            margin-bottom: 30px;
+            min-height: 60px;
+        }
+        .options-list {
+            list-style: none;
+        }
+        .option-item {
+            background: #FFFFFF;
+            padding: 16px 20px;
+            margin-bottom: 16px;
+            border-radius: 10px;
+            border: 1px solid #EAEAEA;
+            cursor: pointer;
+            transition: all 0.2s ease;
+            font-size: 14px;
+        }
+        .option-item:hover, .option-item:active {
+            border-color: var(--primary-color);
+            background: #F4F6F7;
+        }
+
+        /* --- 结果/生成页 --- */
+        .loading-box {
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            flex: 1;
+        }
+        .spinner {
+            width: 40px;
+            height: 40px;
+            border: 3px solid #EAEAEA;
+            border-top: 3px solid var(--accent-color);
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-bottom: 20px;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+
+        .poster-wrapper {
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+        }
+        .poster-wrapper h2 {
+            font-size: 20px;
+            color: var(--primary-color);
+            margin-bottom: 8px;
+        }
+        .poster-wrapper p {
+            font-size: 12px;
+            color: #7F8C8D;
+            margin-bottom: 20px;
+        }
+        /* 最终渲染出来的图片，支持长按 */
+        #finalPoster {
+            width: 100%;
+            border-radius: 4px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+        }
+
+        /* --- 按钮美化 --- */
+        .btn {
+            background: var(--primary-color);
+            color: #fff;
+            border: none;
+            padding: 14px 28px;
+            font-size: 15px;
+            font-weight: 700;
+            border-radius: 8px;
+            cursor: pointer;
+            width: 100%;
+            letter-spacing: 2px;
+            transition: background 0.3s;
+            box-shadow: 0 4px 12px rgba(44, 62, 80, 0.2);
+        }
+        .btn:disabled {
+            background: #BDC3C7;
+            cursor: not-allowed;
+            box-shadow: none;
+        }
+        .btn-secondary {
+            background: transparent;
+            color: #7F8C8D;
+            box-shadow: none;
+            margin-top: 15px;
+            font-weight: 400;
+        }
+
+        /* 隐藏 Canvas 标签 */
+        canvas {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+
+<div class="phone-container">
+
+    <div id="pageUpload" class="page active">
+        <div class="welcome-header">
+            <h1>今日限定菜单</h1>
+            <p>Polaroid Canvas Generation Pro</p>
+        </div>
+        
+        <div class="upload-area" onclick="document.getElementById('fileInput').click()">
+            <div id="uploadPrompt" style="text-align: center;">
+                <div class="upload-icon">📸</div>
+                <p style="font-size: 14px; color: #566573; margin-bottom: 4px;">上传或拍摄一张今日照片</p>
+                <p style="font-size: 11px; color: #95A5A6;">建立海报专属视觉主角</p>
+            </div>
+            <img id="previewImg" class="preview-thumbnail" src="" alt="预览图">
+        </div>
+        <input type="file" id="fileInput" accept="image/*" style="display: none;" onchange="handleFileSelect(event)">
+        
+        <button id="startQuizBtn" class="btn" disabled onclick="goToQuiz()">开始情绪色彩测试</button>
+    </div>
+
+    <div id="pageQuiz" class="page">
+        <div class="progress-bar">
+            <div id="progressInner" class="progress-inner"></div>
+        </div>
+        <div class="quiz-container">
+            <div id="questionText" class="question-text">正在加载题目...</div>
+            <ul id="optionsList" class="options-list">
+                </ul>
+        </div>
+    </div>
+
+    <div id="pageResult" class="page">
+        <div id="loadingBox" class="loading-box">
+            <div class="spinner"></div>
+            <p style="font-size: 13px; color: #7F8C8D; letter-spacing: 1px;">正在调配你的专属调味剂与插画艺术...</p>
+        </div>
+        
+        <div id="posterWrapper" class="poster-wrapper">
+            <h2>专属海报已调配完成</h2>
+            <p>✨ ⬇️ 长按下方图片即可保存至手机相册 ⬇️ ✨</p>
+            <img id="finalPoster" src="" alt="今日限定海报">
+            <button class="btn btn-secondary" onclick="restartApp()">重新定制</button>
+        </div>
+    </div>
+
+</div>
+
+<canvas id="posterCanvas" width="800" height="1200"></canvas>
+
+<script>
+    // ==========================================
+    // 1. 题库设计（数据驱动）
+    // ==========================================
+    const fullQuestionBank = [
+        {
+            id: 1,
+            text: "如果把你此刻的心情比作一种天气，那是？",
+            options: [
+                { text: "A. 暴雨初霁的泥土清香", match: ["治愈", "放松"] },
+                { text: "B. 正午十二点的烈日灼灼", match: ["热烈", "多巴胺"] },
+                { text: "C. 雾气弥漫的深秋清晨", match: ["沉静", "微醺"] },
+                { text: "D. 晚霞撞进下班路上的晚风", match: ["浪漫", "治愈"] }
+            ]
+        },
+        {
+            id: 2,
+            text: "走进这家餐厅，你的第一直觉想把目光投向哪里？",
+            options: [
+                { text: "A. 窗外摇曳的树影", match: ["放松", "浪漫"] },
+                { text: "B. 厨房里传来的滋滋烟火气", match: ["热烈", "饱腹"] },
+                { text: "C. 吧台冰块撞击玻璃杯的清脆声", match: ["微醺", "解压"] },
+                { text: "D. 桌角一束刚剪下来的鲜花", match: ["浪漫", "精致"] }
+            ]
+        },
+        {
+            id: 3,
+            text: "如果给接下来的几个小时定义一个“最高任务”，你会选择？",
+            options: [
+                { text: "A. 彻底把工作群消息静音", match: ["解压", "续命"] },
+                { text: "B. 疯狂拍照，记录当下的好看", match: ["多巴胺", "精致"] },
+                { text: "C. 和对面的人聊一些平时没说出口的话", match: ["浪漫", "微醺"] },
+                { text: "D. 纯粹地和美食进行一场舌尖恋爱", match: ["热烈", "饱腹"] }
+            ]
+        }
+    ];
+
+    // ==========================================
+    // 2. 结果与推荐菜品匹配规则
+    // ==========================================
+    const resultRules = [
+        {
+            tags: ["解压", "续命", "饱腹"],
+            title: "打工人回血续命秘籍",
+            recommend: "推荐菜品：浓郁肉酱意面 + 暴打柠檬茶",
+            color: "#2C3E50"
+        },
+        {
+            tags: ["多巴胺", "热烈", "精致"],
+            title: "多巴胺快乐多云转晴派对",
+            recommend: "推荐菜品：地狱辣烤翅 + 缤纷气泡水",
+            color: "#E67E22"
+        },
+        {
+            tags: ["微醺", "沉静", "放松"],
+            title: "逃离地球 1 小时微醺菜单",
+            recommend: "推荐菜品：慢烤羊排 + 特调果酒",
+            color: "#7D3C98"
+        },
+        {
+            tags: ["浪漫", "治愈", "精致"],
+            title: "把日子过成诗的浪漫限定",
+            recommend: "推荐菜品：法式舒芙蕾 + 玫瑰拿铁",
+            color: "#C0392B"
+        }
+    ];
+
+    // 全局业务状态
+    let userUploadedImageSrc = null;
+    let selectedQuestions = [];
+    let currentQuestionIndex = 0;
+    let scoreRecords = {}; // 用于存储标签的计分板
+
+    // 初始化/重置应用
+    function restartApp() {
+        userUploadedImageSrc = null;
+        selectedQuestions = [];
+        currentQuestionIndex = 0;
+        scoreRecords = {};
+        
+        document.getElementById('fileInput').value = "";
+        document.getElementById('previewImg').style.display = 'none';
+        document.getElementById('uploadPrompt').style.display = 'block';
+        document.getElementById('startQuizBtn').disabled = true;
+        
+        switchPage('pageUpload');
+    }
+
+    // 切换视窗页面
+    function switchPage(pageId) {
+        document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+        document.getElementById(pageId).classList.add('active');
+    }
+
+    // 处理图片读取
+    function handleFileSelect(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            userUploadedImageSrc = e.target.result;
+            // 界面UI更替
+            document.getElementById('uploadPrompt').style.display = 'none';
+            const imgEl = document.getElementById('previewImg');
+            imgEl.src = userUploadedImageSrc;
+            imgEl.style.display = 'block';
+            document.getElementById('startQuizBtn').disabled = false;
+        };
+        reader.readAsDataURL(file);
+    }
+
+    // 路由跳转至题目，实现随机抽题机制
+    function goToQuiz() {
+        // 数据驱动：洗牌算法从库中随机抽取3道题展示
+        let shuffled = [...fullQuestionBank].sort(() => 0.5 - Math.random());
+        selectedQuestions = shuffled.slice(0, 3);
+        
+        currentQuestionIndex = 0;
+        scoreRecords = {};
+        switchPage('pageQuiz');
+        renderQuestion();
+    }
+
+    // 渲染单道选择题
+    function renderQuestion() {
+        const currentQuiz = selectedQuestions[currentQuestionIndex];
+        
+        // 进度条微动
+        const progressPercent = ((currentQuestionIndex + 1) / selectedQuestions.length) * 100;
+        document.getElementById('progressInner').style.width = `${progressPercent}%`;
+
+        // 渲染文本
+        document.getElementById('questionText').innerText = currentQuiz.text;
+        
+        const listEl = document.getElementById('optionsList');
+        listEl.innerHTML = "";
+
+        currentQuiz.options.forEach(option => {
+            const li = document.createElement('li');
+            li.className = "option-item";
+            li.innerText = option.text;
+            li.onclick = () => handleOptionClick(option.match);
+            listEl.appendChild(li);
+        });
+    }
+
+    // 权重计分累加
+    function handleOptionClick(matches) {
+        matches.forEach(tag => {
+            scoreRecords[tag] = (scoreRecords[tag] || 0) + 1;
+        });
+
+        if (currentQuestionIndex < selectedQuestions.length - 1) {
+            currentQuestionIndex++;
+            renderQuestion();
+        } else {
+            // 所有题作答完毕，去结算页
+            switchPage('pageResult');
+            document.getElementById('loadingBox').style.display = 'flex';
+            document.getElementById('posterWrapper').style.display = 'none';
+            calculateAndDrawPoster();
+        }
+    }
+
+    // ==========================================
+    // 3. 多维度权重结果匹配算法
+    // ==========================================
+    function getMatchedResult() {
+        // 寻找得分最高的最高权重标签
+        let maxScore = -1;
+        let bestTag = "";
+        for (let tag in scoreRecords) {
+            if (scoreRecords[tag] > maxScore) {
+                maxScore = scoreRecords[tag];
+                bestTag = tag;
+            }
+        }
+
+        // 匹配规则集中包含该高分标签的文案
+        let match = resultRules.find(rule => rule.tags.includes(bestTag));
+        // 如果没有精准匹配到（如白卷情况），默认选择首个降级保障方案
+        return match || resultRules[0];
+    }
+
+    // ==========================================
+    // 4. 高级 Canvas 海报像素级合成与极简渲染
+    // ==========================================
+    function calculateAndDrawPoster() {
+        const finalMatched = getMatchedResult();
+        const canvas = document.getElementById('posterCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // 清空画布并绘制温暖拍立得留白背景
+        ctx.fillStyle = "#FBF9F5";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // 创建异步图片加载链
+        const userImg = new Image();
+        const qrImg = new Image();
+
+        let loadedCount = 0;
+        function checkAllLoaded() {
+            loadedCount++;
+            if (loadedCount === 2) {
+                drawElements(ctx, canvas, userImg, qrImg, finalMatched);
+            }
+        }
+
+        userImg.onload = checkAllLoaded;
+        qrImg.onload = checkAllLoaded;
+
+        // 加载用户上传图
+        userImg.src = userUploadedImageSrc;
+        // 加载占位活动二维码（使用稳定的 SVG 备用多色区块占位）
+        qrImg.src = "data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='100' height='100' viewBox='0 0 100 100'><rect width='100' height='100' fill='white'/><rect x='10' y='10' width='30' height='30' fill='black'/><rect x='15' y='15' width='20' height='20' fill='white'/><rect x='60' y='10' width='30' height='30' fill='black'/><rect x='65' y='15' width='20' height='20' fill='white'/><rect x='10' y='60' width='30' height='30' fill='black'/><rect x='15' y='65' width='20' height='20' fill='white'/><rect x='45' y='45' width='15' height='15' fill='black'/><rect x='75' y='75' width='15' height='15' fill='black'/></svg>";
+    }
+
+    function drawElements(ctx, canvas, userImg, qrImg, matchedData) {
+        // 1. 绘制用户图片（拍立得主图核心格调，居中高精度裁剪）
+        const borderPadding = 50; 
+        const photoX = borderPadding;
+        const photoY = 60;
+        const photoW = canvas.width - (borderPadding * 2); // 700px
+        const photoH = 680; // 高级视宽黄金分割比
+
+        ctx.save();
+        // 矩形平滑裁切
+        ctx.beginPath();
+        ctx.rect(photoX, photoY, photoW, photoH);
+        ctx.clip();
+        
+        // 保持照片比例居中客制化填满
+        let imgW = userImg.width;
+        let imgH = userImg.height;
+        let targetRatio = photoW / photoH;
+        let imgRatio = imgW / imgH;
+        let sx, sy, sw, sh;
+
+        if (imgRatio > targetRatio) {
+            sh = imgH;
+            sw = imgH * targetRatio;
+            sx = (imgW - sw) / 2;
+            sy = 0;
+        } else {
+            sw = imgW;
+            sh = imgW / targetRatio;
+            sx = 0;
+            sy = (imgH - sh) / 2;
+        }
+        ctx.drawImage(userImg, sx, sy, sw, sh, photoX, photoY, photoW, photoH);
+        ctx.restore();
+
+        // 2. 绘制精致的浅阴影或相框线区分白底
+        ctx.strokeStyle = "rgba(0,0,0,0.03)";
+        ctx.lineWidth = 2;
+        ctx.strokeRect(photoX, photoY, photoW, photoH);
+
+        // 3. 极简现代美学留白文案排版
+        const textStartY = photoY + photoH + 70;
+
+        // 英文副标题提升杂志美感
+        ctx.fillStyle = "#AEB6BF";
+        ctx.font = "italic 20px 'Playfair Display', serif";
+        ctx.letterSpacing = "2px";
+        ctx.fillText("TODAY'S SPECIAL MENU", borderPadding, textStartY);
+
+        // 核心匹配到的关键词
+        ctx.fillStyle = "#2C3E50"; // 固定深色提升易读性
+        ctx.font = "700 40px 'Noto Serif SC', serif";
+        ctx.letterSpacing = "1px";
+        ctx.fillText(matchedData.title, borderPadding, textStartY + 65);
+
+        // 菜品推荐文案
+        ctx.fillStyle = "#E67E22"; // 暖调食物色激发食欲
+        ctx.font = "400 24px 'Noto Serif SC', sans-serif";
+        ctx.fillText(matchedData.recommend, borderPadding, textStartY + 120);
+
+        // 分割线
+        ctx.strokeStyle = "#EAEDED";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(borderPadding, textStartY + 170);
+        ctx.lineTo(canvas.width - borderPadding, textStartY + 170);
+        ctx.stroke();
+
+        // 4. 底部右侧绘制活动二维码与闭环裂变小字
+        const qrSize = 130;
+        const qrX = canvas.width - borderPadding - qrSize;
+        const qrY = canvas.height - 70 - qrSize;
+        
+        // 绘制二维码白底内衬
+        ctx.fillStyle = "#FFFFFF";
+        ctx.fillRect(qrX - 10, qrY - 10, qrSize + 20, qrSize + 20);
+        ctx.drawImage(qrImg, qrX, qrY, qrSize, qrSize);
+
+        // 5. 底部版权与朋友圈营销文案（左侧对齐）
+        ctx.fillStyle = "#95A5A6";
+        ctx.font = "300 18px 'Noto Serif SC', sans-serif";
+        ctx.letterSpacing = "1.5px";
+        
+        // 完美避开单行溢出，使用两行优雅排版
+        ctx.fillText("晒此卡片至朋友圈，结账即享 9 折优惠。", borderPadding, canvas.height - 125);
+        ctx.fillText("长按识别右侧二维码，定制你的今日限定菜单。", borderPadding, canvas.height - 90);
+
+        // 6. 将内存中的画布转换为可以被手机识别长按的图片标签
+        const dataURL = canvas.toDataURL('image/jpeg', 0.9);
+        const finalImgEl = document.getElementById('finalPoster');
+        finalImgEl.src = dataURL;
+
+        // 状态平滑流转展现
+        document.getElementById('loadingBox').style.display = 'none';
+        document.getElementById('posterWrapper').style.display = 'flex';
+    }
+</script>
+
+</body>
+</html>
